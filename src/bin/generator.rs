@@ -1,10 +1,10 @@
 use jiff::{Unit, ZonedDateTime};
 use rand::RngExt;
 use std::env;
+use std::fmt;
 use std::io::{BufWriter, Write, stdout};
 use std::net::Ipv4Addr;
 use std::time::Instant;
-use uuid::Uuid;
 
 const HTTP_CODES: [u16; 15] = [
     200, 201, 202, 204, 301, 302, 304, 400, 401, 403, 404, 500, 502, 503, 504,
@@ -33,16 +33,35 @@ const REFERRERS: [&str; 10] = [
     "https://example.com/help",
 ];
 
-fn main() {
+#[derive(Debug)]
+pub enum Errors {
+    InvalidCount,
+}
+
+impl fmt::Display for Errors {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Errors::InvalidCount => write!(f, "invalid count"),
+        }
+    }
+}
+
+impl std::error::Error for Errors {}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
     let mut writer = BufWriter::new(stdout());
 
     let args: Vec<String> = env::args().collect();
 
-    // Parse the count from the command line arguments, defaulting to 1 if not provided
-    // Rust if and Some(var_name) structure here is new to me
-    let mut count: i32 = if let Some(count) = args.get(1) {
-        count.parse::<i32>().unwrap_or(1)
+    let count_arg = args.get(1);
+
+    if count_arg == None || count_arg.unwrap().parse::<i32>().is_err() {
+        return Err(Box::new(Errors::InvalidCount));
+    }
+
+    let mut count: i32 = if let Some(count) = count_arg {
+        count.parse::<i32>()?
     } else {
         1
     };
@@ -53,20 +72,21 @@ fn main() {
 
     let mut rng = rand::rng();
 
+    let now = ZonedDateTime::now().round(Unit::Second)?;
+
+    // match the command log format for dates
+    // e.g. 17/Sep/2021:13:51:27 -0400
+    let clf_date = now.strftime("%d/%b/%Y:%H:%M:%S %z");
+
     for _i in 0..count {
         let addr = Ipv4Addr::new(
-            rng.random_range(0..255),
-            rng.random_range(0..255),
-            rng.random_range(0..255),
-            rng.random_range(0..255),
+            rng.random_range(1..=255),
+            rng.random_range(0..=255),
+            rng.random_range(0..=255),
+            rng.random_range(1..=255),
         );
 
-        let now = ZonedDateTime::now().round(Unit::Second).unwrap();
-        // match the command log format for dates
-        // e.g. 17/Sep/2021:13:51:27 -0400
-        let clf_date = now.strftime("%d/%b/%Y:%H:%M:%S %z").to_string();
-
-        let slug = Uuid::new_v4();
+        let slug = rng.random_range(1..=5000);
         let path = format!("/page/{}", slug);
         let code = HTTP_CODES[rng.random_range(0..HTTP_CODES.len())];
 
@@ -78,7 +98,7 @@ fn main() {
             ACTORS[rng.random_range(0..ACTORS.len())]
         };
 
-        // randomly select a method with a basic towards GET
+        // randomly select a method with a bias towards GET
         let method = if dice_roll >= 2 {
             HTTP_METHODS[0]
         } else {
@@ -97,25 +117,26 @@ fn main() {
 
         let referrer = REFERRERS[rng.random_range(0..REFERRERS.len())];
 
-        writer
-            .write_all(
-                format!(
-                    "{} - {} [{}] \"{} {} {}\" {} {} \"{}\" \"{}\"\n",
-                    addr,
-                    actor,
-                    clf_date,
-                    method,
-                    path,
-                    protocol,
-                    code,
-                    size_bytes,
-                    referrer,
-                    user_agent
-                )
-                .as_bytes(),
-            )
-            .unwrap();
+        let time_ms: f64 = rng.random_range(0.1..1.5);
+
+        writeln!(
+            writer,
+            "{} - {} [{}] \"{} {} {}\" {} {} \"{}\" \"{}\" {:.3}",
+            addr,
+            actor,
+            clf_date,
+            method,
+            path,
+            protocol,
+            code,
+            size_bytes,
+            referrer,
+            user_agent,
+            time_ms
+        )?;
     }
 
     dbg!(start.elapsed().as_millis());
+
+    Ok(())
 }

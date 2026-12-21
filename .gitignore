@@ -1,2 +1,4 @@
 /target
 out/**/*
+profile.json.gz
+BENCH.md
