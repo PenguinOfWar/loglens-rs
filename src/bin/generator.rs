@@ -56,14 +56,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let count_arg = args.get(1);
 
-    if count_arg == None || count_arg.unwrap().parse::<i32>().is_err() {
-        return Err(Box::new(Errors::InvalidCount));
-    }
-
     let mut count: i32 = if let Some(count) = count_arg {
         count.parse::<i32>()?
     } else {
-        1
+        return Err(Box::new(Errors::InvalidCount));
     };
 
     if count < 1 {
